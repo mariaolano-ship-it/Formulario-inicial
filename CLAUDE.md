@@ -17,24 +17,24 @@ There is no build system, package manager, dependency list, test suite, or linte
 ## Architecture (single file: `index.html`)
 
 The page is a state machine over three mutually exclusive screens, toggled via CSS classes rather than routing:
-- `#configScreen` — a config/onboarding screen (markup + styles exist, but `mostrarFormulario()` currently forces the form to show immediately on load, so this screen is effectively dead code / not reachable through normal use).
-- `#formInner` — the actual 4-section form: `01 Datos personales`, `02 Empresa y puesto`, `03 Tu relación con la IA`, `04 Expectativas del curso`.
+- `#configScreen` — shown on first load in any browser that has no token saved yet. Collects the visitor's Airtable Personal Access Token and stores it in `localStorage` (key `formularioInicial_airtableToken`) via `guardarToken()`.
+- `#formInner` — the actual 4-section form: `01 Datos personales`, `02 Empresa y puesto`, `03 Tu relación con la IA`, `04 Expectativas del curso`. Shown once a token is present in storage.
 - `#successScreen` — shown after a successful submission.
 
 Key JS functions:
+- `getToken()` / `guardarToken()` / `resetToken()` — read/write/clear the Airtable token in `localStorage`; `mostrarConfig()` / `mostrarFormulario()` switch screens accordingly. `resetToken()` is wired to the "⚙️ Cambiar configuración" link.
 - `validar()` — required-field + email-format validation, returns an error string or `null`.
 - `getHerramientas()` — collects the checked "herramientas de IA" checkboxes into an array.
-- `enviarFormulario()` — validates, builds the Airtable `fields` payload (Spanish field names must match the Airtable table's column names exactly), and POSTs to `https://api.airtable.com/v0/{AIRTABLE_BASE_ID}/{AIRTABLE_TABLE}` with a Bearer token, then swaps `formInner` for `successScreen`.
-- `resetToken()` / `guardarToken()` — referenced by the config screen's UI (change/save token) but not central to the current submit flow since the token is hardcoded (see Known issue below).
+- `enviarFormulario()` — validates, reads the token via `getToken()`, builds the Airtable `fields` payload (Spanish field names must match the Airtable table's column names exactly), and POSTs to `https://api.airtable.com/v0/{AIRTABLE_BASE_ID}/{AIRTABLE_TABLE}` with a Bearer token, then swaps `formInner` for `successScreen`.
 
 Field names sent to Airtable (must stay in sync with the `Participantes` table's columns): `Nombre completo`, `Email`, `Teléfono`, `Empresa`, `Cargo / Puesto`, `Sector`, `Nivel de IA`, `Herramientas conocidas de IA`, `Herramientas que ha usado (detalle)`, `Expectativas del curso`, `Fecha de registro`.
 
 Visual design uses CSS custom properties defined in `:root` (`--menta`, `--bosque`, `--crema`, `--miel`, etc.) for the brand palette, and the Outfit Google Font.
 
-## Known issue — exposed Airtable credential
+## Security note — client-side token, and old exposed token
 
-`AIRTABLE_TOKEN`, `AIRTABLE_BASE_ID`, and `AIRTABLE_TABLE` are hardcoded as JS constants near the top of the `<script>` block. This directly contradicts the `#configScreen` copy, which tells the user the token "se guarda en tu navegador y nunca aparece en el código" (is saved in your browser and never appears in the code). In reality:
-- The token is plaintext in the publicly served HTML (visible via view-source) and in git history.
-- Anyone can extract it and write to the Airtable base.
+`AIRTABLE_BASE_ID` and `AIRTABLE_TABLE` are non-secret constants at the top of the `<script>` block; the token itself lives only in each visitor's own `localStorage`, never in the code. Never hardcode `AIRTABLE_TOKEN` (or any other secret) back into this file.
 
-Do not add further secrets to this file. If asked to fix credential handling, the token needs to be moved out of client-side code entirely (e.g. behind a serverless proxy/backend that holds the token server-side), since a pure static HTML page cannot keep a write-capable Airtable token secret from its own visitors — client-side `localStorage`, as the dead config screen implies, would only hide it from the source but not from the page's own runtime/network requests.
+Note this doesn't make the token safe from the page's *own* visitor: whoever enters a token into `#configScreen` can see it in that browser's devtools/network requests, so this pattern only prevents the token being public to *everyone who loads the page* (as it was before), not to the person who configured it. If stronger isolation is ever needed, the token would have to move server-side (a small proxy/backend holding it), since a pure static page can't hide a value from its own runtime.
+
+An earlier commit (`f2c543c`, before it was superseded here) hardcoded a real Airtable PAT directly in this file, so it was publicly exposed in both the served page and git history. That token must be revoked in Airtable (airtable.com/create/tokens) if it hasn't been already — it cannot be revoked from this codebase.

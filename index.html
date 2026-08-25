@@ -313,19 +313,53 @@
 </footer>
 
 <script>
-  const AIRTABLE_TOKEN   = 'pat2cUm1h846cq3Gl.69f54b0da9924b47c5f6c3c4059975a22bed45d078ccffea2310d5081c44a288';
-  const AIRTABLE_BASE_ID = 'appSDRMeKHjNwqPoC';
-  const AIRTABLE_TABLE   = 'Participantes';
+  const AIRTABLE_BASE_ID  = 'appSDRMeKHjNwqPoC';
+  const AIRTABLE_TABLE    = 'Participantes';
+  const TOKEN_STORAGE_KEY = 'formularioInicial_airtableToken';
 
   /* ── INICIO ── */
   window.addEventListener('DOMContentLoaded', () => {
-    mostrarFormulario();
+    if (getToken()) {
+      mostrarFormulario();
+    } else {
+      mostrarConfig();
+    }
   });
+
+  /* ── TOKEN (guardado solo en este navegador, nunca en el código) ── */
+  function getToken() {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  }
+
+  function mostrarConfig() {
+    document.getElementById('configScreen').classList.add('visible');
+    document.getElementById('formInner').classList.add('hidden');
+    document.getElementById('successScreen').classList.remove('visible');
+  }
 
   function mostrarFormulario() {
     document.getElementById('configScreen').classList.remove('visible');
     document.getElementById('formInner').classList.remove('hidden');
     document.getElementById('successScreen').classList.remove('visible');
+  }
+
+  function guardarToken() {
+    const input = document.getElementById('tokenInput');
+    const token = input.value.trim();
+    const alertEl = document.getElementById('configAlert');
+    if (!token.startsWith('pat')) {
+      alertEl.className = 'alert error';
+      alertEl.textContent = 'Ese no parece un Personal Access Token válido de Airtable (debe empezar por "pat").';
+      return;
+    }
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    mostrarFormulario();
+  }
+
+  function resetToken() {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    document.getElementById('tokenInput').value = '';
+    mostrarConfig();
   }
 
   /* ── CHECKBOXES ── */
@@ -366,7 +400,8 @@
     const error = validar();
     if (error) { mostrarAlerta('error', error); return; }
 
-    const token = AIRTABLE_TOKEN;
+    const token = getToken();
+    if (!token) { mostrarConfig(); return; }
 
     const btn = document.getElementById('btnSubmit');
     btn.disabled = true;

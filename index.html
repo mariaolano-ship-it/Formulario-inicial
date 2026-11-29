@@ -88,7 +88,7 @@
     .checkbox-item span { font-size: 0.82rem; font-weight: 300; color: var(--topo); line-height: 1.3; }
 
     /* BOTONES */
-    .btn-submit, .btn-config {
+    .btn-submit {
       font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 0.82rem;
       text-transform: uppercase; letter-spacing: 0.14em; border: none;
       border-radius: 6px; padding: 1rem 3rem; cursor: pointer;
@@ -97,8 +97,6 @@
     .btn-submit { color: var(--blanco); background: var(--menta); }
     .btn-submit:hover { background: var(--bosque); transform: translateY(-1px); }
     .btn-submit:disabled { background: #b0c8c1; cursor: not-allowed; transform: none; }
-    .btn-config { color: var(--negro); background: var(--miel); margin-top: 0.5rem; }
-    .btn-config:hover { background: #e6b030; transform: translateY(-1px); }
 
     .submit-area { margin-top: 2.8rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
     .privacy-note { font-size: 0.72rem; color: #b0a89e; text-align: center; line-height: 1.6; }
@@ -116,34 +114,6 @@
     .success-screen h2 { font-weight: 200; font-size: 1.8rem; color: var(--negro); }
     .success-screen p { font-size: 0.95rem; color: var(--topo); max-width: 360px; line-height: 1.8; }
 
-    /* PANTALLA DE CONFIGURACIÓN */
-    .config-screen {
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      padding: 3rem 1.5rem;
-      gap: 1.5rem;
-      max-width: 480px;
-      margin: 0 auto;
-    }
-    .config-screen.visible { display: flex; }
-    .config-screen h2 { font-weight: 200; font-size: 1.6rem; color: var(--negro); }
-    .config-screen p { font-size: 0.88rem; color: var(--topo); line-height: 1.8; }
-    .config-screen .field { width: 100%; text-align: left; }
-    .config-badge {
-      background: var(--miel-suave);
-      border: 1.5px solid var(--miel);
-      border-radius: 8px;
-      padding: 0.8rem 1rem;
-      font-size: 0.78rem;
-      color: #7a5c00;
-      line-height: 1.7;
-      width: 100%;
-      text-align: left;
-    }
-    .config-badge strong { color: #5a4000; }
-
     /* SPINNER */
     .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.4); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; margin-right: 8px; vertical-align: middle; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -152,10 +122,6 @@
     footer { background: var(--negro); padding: 1.5rem 2rem; text-align: center; }
     footer p { font-size: 0.7rem; color: rgba(255,255,255,0.35); font-weight: 300; letter-spacing: 0.06em; }
     footer span { color: var(--menta); }
-
-    /* LINK RESET CONFIG */
-    .reset-link { font-size: 0.7rem; color: var(--topo); text-decoration: underline; cursor: pointer; background: none; border: none; margin-top: 1rem; }
-    .reset-link:hover { color: var(--bosque); }
   </style>
 </head>
 <body>
@@ -183,28 +149,6 @@
 
 <!-- MAIN -->
 <div class="form-wrapper">
-
-  <!-- PANTALLA CONFIG (solo visible para ti, la primera vez) -->
-  <div class="config-screen" id="configScreen">
-    <div class="success-icon">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-        <path d="M12 2L12 12M12 12L8 8M12 12L16 8" stroke="#4BBFA0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="#4BBFA0" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
-    </div>
-    <h2>Configura tu formulario</h2>
-    <p>Esta pantalla <strong>solo la ves tú</strong> la primera vez. Tus alumnos verán directamente el formulario. El token se guarda en tu navegador y nunca aparece en el código.</p>
-    <div class="config-badge">
-      🔒 <strong>Privado y seguro:</strong> el token se almacena localmente en este navegador. No viaja a ningún servidor ni aparece en el HTML público.
-    </div>
-    <div class="field" style="width:100%;text-align:left">
-      <label for="tokenInput">Tu Airtable Personal Access Token <span class="req">*</span></label>
-      <input type="password" id="tokenInput" placeholder="patXXXXXXXXXXXXXX.XXXXXXXX…" autocomplete="off" />
-    </div>
-    <div id="configAlert" class="alert"></div>
-    <button class="btn-submit" onclick="guardarToken()">Guardar y activar formulario</button>
-    <p class="privacy-note">Ve a airtable.com/create/tokens para obtener tu token.<br/>Necesita el permiso <strong>data.records:write</strong> sobre tu base.</p>
-  </div>
 
   <!-- SUCCESS SCREEN -->
   <div class="success-screen" id="successScreen">
@@ -302,7 +246,6 @@
       <div id="alertMsg" class="alert"></div>
       <button type="button" class="btn-submit" id="btnSubmit" onclick="enviarFormulario()">Enviar mis datos</button>
       <p class="privacy-note">Tus datos se guardan de forma segura y solo se usan para preparar la formación.<br/>No se comparten con terceros.</p>
-      <button class="reset-link" onclick="resetToken()">⚙️ Cambiar configuración</button>
     </div>
 
   </div><!-- /form-inner -->
@@ -313,20 +256,8 @@
 </footer>
 
 <script>
-  const AIRTABLE_TOKEN   = 'pat2cUm1h846cq3Gl.69f54b0da9924b47c5f6c3c4059975a22bed45d078ccffea2310d5081c44a288';
-  const AIRTABLE_BASE_ID = 'appSDRMeKHjNwqPoC';
-  const AIRTABLE_TABLE   = 'Participantes';
-
-  /* ── INICIO ── */
-  window.addEventListener('DOMContentLoaded', () => {
-    mostrarFormulario();
-  });
-
-  function mostrarFormulario() {
-    document.getElementById('configScreen').classList.remove('visible');
-    document.getElementById('formInner').classList.remove('hidden');
-    document.getElementById('successScreen').classList.remove('visible');
-  }
+  /* Los datos se envían a un webhook de Make, que los guarda en Airtable. */
+  const WEBHOOK_URL = 'https://hook.eu2.make.com/eq52tdv7mdeu5njy8puivv57iqnijms3';
 
   /* ── CHECKBOXES ── */
   function toggleChecked(checkbox) {
@@ -366,42 +297,35 @@
     const error = validar();
     if (error) { mostrarAlerta('error', error); return; }
 
-    const token = AIRTABLE_TOKEN;
-
     const btn = document.getElementById('btnSubmit');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span>Enviando…';
 
-    const fields = {
-      'Nombre completo':                   document.getElementById('nombre').value.trim(),
-      'Email':                             document.getElementById('email').value.trim(),
-      'Teléfono':                          document.getElementById('telefono').value.trim() || '',
-      'Empresa':                           document.getElementById('empresa').value.trim(),
-      'Cargo / Puesto':                    document.getElementById('cargo').value.trim() || '',
-      'Sector':                            document.getElementById('sector').value.trim() || '',
-      'Nivel de IA':                       document.getElementById('nivel').value,
-      'Herramientas conocidas de IA':      getHerramientas(),
-      'Herramientas que ha usado (detalle)': document.getElementById('herramientasDetalle').value.trim() || '',
-      'Expectativas del curso':            document.getElementById('expectativas').value.trim(),
-      'Fecha de registro':                 new Date().toISOString(),
+    const datos = {
+      nombre:              document.getElementById('nombre').value.trim(),
+      email:               document.getElementById('email').value.trim(),
+      telefono:            document.getElementById('telefono').value.trim(),
+      empresa:             document.getElementById('empresa').value.trim(),
+      cargo:               document.getElementById('cargo').value.trim(),
+      sector:              document.getElementById('sector').value.trim(),
+      nivel:               document.getElementById('nivel').value,
+      herramientas:        getHerramientas(),
+      herramientasDetalle: document.getElementById('herramientasDetalle').value.trim(),
+      expectativas:        document.getElementById('expectativas').value.trim(),
+      fechaRegistro:       new Date().toISOString(),
     };
 
     try {
-      const res = await fetch(
-        `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${encodeURIComponent(AIRTABLE_TABLE)}`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ fields }),
-        }
-      );
+      const res = await fetch(WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(datos),
+      });
 
+      // Make responde 200 con el texto "Accepted" (no es JSON).
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.error?.message || `Error ${res.status}`);
+        const detalle = await res.text().catch(() => '');
+        throw new Error(detalle ? `Error ${res.status}: ${detalle}` : `Error ${res.status}`);
       }
 
       document.getElementById('formInner').classList.add('hidden');

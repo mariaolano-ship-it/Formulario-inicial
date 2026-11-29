@@ -186,7 +186,15 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; le
 .list li button:hover { color: var(--accent); }
 .list .check { color: var(--focus); font-weight: 700; }
 .empty { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
-.foot { color: var(--muted); font-size: 13px; text-align: center; }
+.foot { color: var(--muted); font-size: 13px; text-align: center; margin: 0; }
+.week { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.week .wl { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin-bottom: 8px; }
+.bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 64px; }
+.bars div { display: grid; gap: 4px; justify-items: center; align-content: end; height: 100%; }
+.bars i { width: 100%; max-width: 26px; border-radius: 5px 5px 2px 2px; background: var(--surface-2); min-height: 4px; }
+.bars i.on { background: var(--focus); }
+.bars i.today { background: var(--accent); }
+.bars span { font-size: 11px; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -295,8 +303,9 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; le
           <button class="btn" type="submit">Anotar</button>
         </form>
         <ul class="list" id="winList"></ul>
+        <div class="week" id="week" aria-label="Minutos de foco en los últimos 7 días"></div>
       </section>
-      <p class="foot">Todo se guarda solo en este navegador.</p>
+      <p class="foot" id="syncNote" aria-live="polite">Guardado en este navegador.</p>
     </aside>
   </div>
 </div>
@@ -354,18 +363,100 @@ LA PÁGINA: la persona te usa desde una página con temporizador, aparcamiento d
 
   /* ---------- estado ---------- */
   const KEY = "ranches.v1";
-  const todayStr = () => new Date().toISOString().slice(0, 10);
-  const blank = () => ({ day: todayStr(), subject: "", energy: 3, time: 45, mode: null, turns: [], park: [], wins: [], blocks: 0, focusMin: 0, blockLen: 20, goal: "" });
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const blank = () => ({ day: todayStr(), subject: "", energy: 3, time: 45, mode: null, turns: [], park: [], wins: [], blocks: 0, focusMin: 0, blockLen: 20, goal: "", history: [], updatedAt: 0 });
   let S = blank();
+  function normalize(obj) {
+    const s = Object.assign(blank(), obj || {});
+    ["turns", "park", "wins", "history"].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
+    return s;
+  }
+  function rollDay() {
+    if (S.day === todayStr()) return false;
+    if (S.blocks || S.focusMin || S.wins.length) {
+      S.history = S.history.filter((h) => h.day !== S.day).concat([{ day: S.day, blocks: S.blocks, min: S.focusMin, wins: S.wins.length }]).slice(-30);
+    }
+    S.blocks = 0; S.focusMin = 0; S.wins = []; S.day = todayStr();
+    return true;
+  }
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const saved = JSON.parse(raw);
-      S = Object.assign(blank(), saved);
-      if (S.day !== todayStr()) { S.blocks = 0; S.focusMin = 0; S.wins = []; S.day = todayStr(); }
-    }
+    if (raw) { S = normalize(JSON.parse(raw)); if (rollDay()) localStorage.setItem(KEY, JSON.stringify(S)); }
   } catch (e) {}
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  /* Guardado: al instante en este navegador y, si hay cuenta, en tu espacio privado del artifact (se ve igual en el móvil). */
+  let remoteRef = null, pushing = false, pushAgain = false, pushTimer = null, firstSnap = true;
+  function storedCopy() {
+    const c = JSON.parse(JSON.stringify(S));
+    c.turns = c.turns.slice(-30).map((t) => ({ role: t.role, content: String(t.content).slice(0, 4000) }));
+    return c;
+  }
+  function save() {
+    S.updatedAt = Date.now();
+    if (S.turns.length > 40) S.turns = S.turns.slice(-40);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    schedulePush();
+  }
+  function schedulePush() {
+    if (!remoteRef) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(push, 900);
+  }
+  async function push() {
+    if (!remoteRef) return;
+    if (pushing) { pushAgain = true; return; }
+    pushing = true;
+    try { await remoteRef.set(storedCopy()); setSync("ok"); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "unavailable") { pushAgain = true; await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500)); }
+      else if (code === "quota_exceeded") setSync("full");
+      else if (code === "revoked" || code === "not_granted" || code === "invalid_argument") { remoteRef = null; setSync("local"); }
+      else setSync("error");
+    } finally {
+      pushing = false;
+      if (pushAgain && remoteRef) { pushAgain = false; push(); }
+    }
+  }
+  function setSync(state) {
+    const el = document.getElementById("syncNote"); if (!el) return;
+    el.textContent = {
+      loading: "Conectando con tu cuenta…",
+      ok: "✓ Guardado en tu cuenta. Ábrelo en el móvil y seguirás donde lo dejaste.",
+      local: "Guardado solo en este navegador. Inicia sesión en claude.ai para tenerlo también en el móvil.",
+      slow: "Aún no llego a tu cuenta. Lo de este navegador está a salvo; lo subo en cuanto pueda.",
+      full: "Tu espacio está lleno: pulsa «Empezar de cero» en el chat para liberar sitio.",
+      error: "No he podido guardar en tu cuenta. Lo vuelvo a intentar con tu próximo cambio."
+    }[state];
+  }
+  async function startSync() {
+    if (!(window.claude && window.claude.use)) { setSync("local"); return; }
+    setSync("loading");
+    const [db, user] = await Promise.all([window.claude.use("db").catch(() => null), window.claude.use("user").catch(() => null)]);
+    const uid = user ? await user.id().catch(() => null) : null;
+    if (!db || !uid) { setSync("local"); return; }
+    try { remoteRef = db.doc("data/users/" + uid + "/progreso"); } catch (e) { setSync("local"); return; }
+    const slow = setTimeout(() => setSync("slow"), 10000);
+    remoteRef.onSnapshot((snap) => {
+      if (snap.metadata.hasPendingWrites || busy) return;
+      if (!snap.metadata.fromCache) clearTimeout(slow);
+      const remote = snap.exists ? snap.data() : null;
+      if (remote && Number(remote.updatedAt || 0) > S.updatedAt) {
+        S = normalize(JSON.parse(JSON.stringify(remote)));
+        const rolled = rollDay();
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+        renderAll();
+        if (rolled) schedulePush();
+      } else if (firstSnap && !snap.metadata.fromCache && S.updatedAt && (!remote || Number(remote.updatedAt || 0) < S.updatedAt)) {
+        schedulePush();
+      }
+      if (!snap.metadata.fromCache) { firstSnap = false; setSync("ok"); }
+    }, (e) => {
+      clearTimeout(slow);
+      remoteRef = null;
+      setSync(e && e.code === "revoked" ? "local" : "error");
+    });
+  }
 
   const $ = (id) => document.getElementById(id);
   function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -667,10 +758,38 @@ LA PÁGINA: la persona te usa desde una página con temporizador, aparcamiento d
   function addWin(t) { S.wins.push(t); save(); renderWins(); renderSummary(); }
   $("parkForm").addEventListener("submit", (ev) => { ev.preventDefault(); const v = $("parkIn").value.trim(); if (!v) return; S.park.push(v); $("parkIn").value = ""; save(); renderPark(); });
   $("winForm").addEventListener("submit", (ev) => { ev.preventDefault(); const v = $("winIn").value.trim(); if (!v) return; $("winIn").value = ""; addWin(v); });
-  function renderSummary() { $("sumBlocks").textContent = S.blocks; $("sumMin").textContent = S.focusMin; $("sumWins").textContent = S.wins.length; }
+  function renderSummary() { $("sumBlocks").textContent = S.blocks; $("sumMin").textContent = S.focusMin; $("sumWins").textContent = S.wins.length; renderWeek(); }
 
   /* ---------- arranque ---------- */
-  renderEnergy(); renderTimes(); renderAdvice(); renderModes(); renderLog(); renderLens(); renderDots(); renderPark(); renderWins(); renderSummary();
-  setTimer(S.blockLen * 60); $("goal").textContent = S.goal;
+  function renderWeek() {
+    const box = $("week"), days = [];
+    const byDay = {}; S.history.forEach((h) => (byDay[h.day] = h.min || 0));
+    byDay[S.day] = S.focusMin;
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      days.push({ key, label: i === 0 ? "hoy" : "LMXJVSD"[(d.getDay() + 6) % 7], min: byDay[key] || 0, today: i === 0 });
+    }
+    const max = Math.max(25, ...days.map((d) => d.min));
+    box.innerHTML = '<div class="wl">Últimos 7 días · min de foco</div><div class="bars"></div>';
+    const bars = box.querySelector(".bars");
+    days.forEach((d) => {
+      const col = document.createElement("div");
+      const bar = document.createElement("i");
+      bar.className = d.today && d.min ? "today" : d.min ? "on" : "";
+      bar.style.height = Math.max(4, Math.round((d.min / max) * 46)) + "px";
+      bar.title = `${d.min} min`;
+      const lab = document.createElement("span"); lab.textContent = d.label;
+      col.append(bar, lab); bars.appendChild(col);
+    });
+  }
+  function renderAll() {
+    if (document.activeElement !== $("subject")) $("subject").value = S.subject;
+    renderEnergy(); renderTimes(); renderAdvice(); renderModes(); renderLog(); renderLens(); renderDots(); renderPark(); renderWins(); renderSummary();
+    if (!running) setTimer(S.blockLen * 60);
+    $("goal").textContent = S.goal;
+  }
+  renderAll();
+  startSync();
 })();
 </script>
